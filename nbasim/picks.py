@@ -21,7 +21,10 @@ import pandas as pd
 
 from .props import PROP_STATS, american_payout
 
-DATA_DIR = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "data")
+# NBASIM_DATA_DIR moves every saved file (picks, report card, line log) somewhere else, e.g. a
+# folder that outlives a cloud session for the scheduled top-10 scoring run.
+DATA_DIR = os.environ.get("NBASIM_DATA_DIR") or os.path.join(
+    os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "data")
 PICKS_PATH = os.path.join(DATA_DIR, "picks.csv")
 
 RESULTS = ["pending", "win", "loss", "push", "void"]

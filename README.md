@@ -28,12 +28,14 @@ event list instead.
   **Value Score** (0-100, with 50 meaning no edge) and grade for the better side.
 - **My Picks**: tick props you like on Player Props and save them. They're graded from the box
   scores automatically, with your record all time, by month, by year, by stat and by grade.
-- **Report Card**: the model's own top 3 props each day (highest Value Score across every game it
+- **Report Card**: the model's own top 10 props each day (highest Value Score across every game it
   scored before tip-off, real sportsbook lines only), locked in once the day ends and graded the
   same way, with daily cards, records by month / year / stat and over vs under, and running
   profit. Games are scored when opened on Player Props with live lines, all at once with
   **Score every game now** (after **Pull props for all games**), or by `scripts/run_slate.py`.
-  Stored in `data/report_card.csv` (candidates in `data/model_candidates.csv`).
+  Stored in `data/report_card.csv` (candidates in `data/model_candidates.csv`). Records also
+  split by daily rank (top 3 vs picks 4-10) and by grade. Days locked when the card held 3 picks
+  are topped up to 10 from their saved candidates.
   Below the card, **Every scored line** keeps every sportsbook line the model scored before
   tip-off (`data/scored_lines.csv`) and grades it after the game: record, units, ROI, average edge
   and closing line value by grade, stat, side, month and book, plus calibration of the model's
@@ -60,6 +62,26 @@ event list instead.
   simulated lineups with the usage split inside each, and how tonight's absences shift usage
   (lineup model vs real games without that teammate).
 - **Watch a Game**: one simulated game with a line score, box scores, and play-by-play.
+
+## Daily top-10 agent
+
+`scripts/daily_top10.py` runs the report card on its own, once a day:
+
+1. Grades every finished day's top 10 from the box scores (free) and writes
+   `data/top10_tracker.md`: hit rate and units all time, last 7 and 30 days, top 3 vs picks 4-10,
+   last night's card pick by pick, and splits by stat, side and grade.
+2. Scores tonight's slate (`run_slate.py`) so tonight's top 10 are saved for tomorrow. This costs
+   Odds API credits, so it pulls only `--markets` (default PTS,REB), skips game lines, and skips
+   the night without spending anything if it would cost more than `--max-credits` (default 20)
+   or leave fewer than `--reserve` credits (default 75).
+
+```
+python scripts/daily_top10.py --install --time 17:30    # Windows: every day at 5:30 PM
+python scripts/daily_top10.py --grade-only              # free: just grade and update the tracker
+```
+
+The computer has to be on at that time; a missed day just has no card. Output goes to
+`data/daily_top10.log`. `scripts/score_top_picks.py` is the grading step on its own.
 
 ## How the model works
 

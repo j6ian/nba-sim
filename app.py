@@ -1087,6 +1087,15 @@ with tab_card:
         with r4:
             st.markdown("**Over vs under**")
             record_table(favs.record(card, "side").rename(columns={"side": "Side"}))
+        r5, r6 = st.columns(2)
+        with r5:
+            st.markdown("**By daily rank**")
+            ranked = rc.with_rank(card)
+            ranked["Rank"] = np.where(ranked["rank"] <= 3, "Top 3", "Picks 4-10")
+            record_table(favs.record(ranked, "Rank"))
+        with r6:
+            st.markdown("**By grade**")
+            record_table(favs.record(card, "grade").rename(columns={"grade": "Grade"}))
         st.download_button("Download report card (CSV)", card.to_csv(index=False), "report_card.csv",
                            "text/csv")
         st.caption(f"Stored on this computer in `{rc.CARD_PATH}` (candidates in `{rc.CAND_PATH}`). "

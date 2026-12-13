@@ -1,4 +1,4 @@
-"""Daily model report card: the model's own 3 most confident picks each day, graded and kept.
+"""Daily model report card: the model's own 10 most confident picks each day, graded and kept.
 
 How a day's card is built:
   1. Every time sportsbook props are scored before tip-off (the Player Props tab with live
@@ -8,7 +8,8 @@ How a day's card is built:
      pre-game numbers count. Nothing is saved once a game has started, so the model never
      picks with hindsight.
   2. Once the day is over, its card is locked: the TOP_N candidates with the highest Value
-     Score become that day's picks, copied to data/report_card.csv.
+     Score become that day's picks, copied to data/report_card.csv. Days locked back when the
+     card held 3 picks are topped up to TOP_N from their saved candidates.
   3. Locked picks are graded from the box scores exactly like My Picks (nbasim/picks.py):
      win / loss / push at the saved odds, void when the player sat out.
 
@@ -26,7 +27,7 @@ from . import picks as favs
 
 CAND_PATH = os.path.join(favs.DATA_DIR, "model_candidates.csv")
 CARD_PATH = os.path.join(favs.DATA_DIR, "report_card.csv")
-TOP_N = 3
+TOP_N = 10
 NOT_BOOKS = {"Estimate", "Manual", ""}
 ET = "US/Eastern"
 
@@ -94,27 +95,35 @@ def top_picks(cands: pd.DataFrame, n: int = TOP_N) -> pd.DataFrame:
 
 def lock_days(today: dt.date, cand_path: str = CAND_PATH, card_path: str = CARD_PATH,
               n: int = TOP_N) -> int:
-    """Lock the card for every finished day (before today) not locked yet. Returns picks added."""
+    """Lock the card for every finished day (before today), and top up any day locked with
+    fewer than n picks (cards used to hold 3) from its saved candidates. Returns picks added."""
     cands = load_candidates(cand_path)
     if not len(cands):
         return 0
     card = favs.load_picks(card_path)
-    locked = set(card["game_date"].astype(str))
-    todo = cands[(pd.to_datetime(cands["game_date"]).dt.date < today)
-                 & ~cands["game_date"].isin(locked)]
+    have = card.groupby(card["game_date"].astype(str)).size().to_dict() if len(card) else {}
+    done = pd.to_datetime(cands["game_date"]).dt.date < today
+    todo = cands[done & cands["game_date"].map(lambda d: have.get(str(d), 0) < n)]
     if not len(todo):
         return 0
-    top = top_picks(todo, n)
+    locked = {favs.pick_key(r.game_date, r.player, r.stat, r.side, r.line) for r in card.itertuples()}
     new = []
-    for i, r in enumerate(top.itertuples()):
-        new.append({"game_date": r.game_date, "player": r.player,
-                    "player_id": None if pd.isna(r.player_id) else int(r.player_id),
-                    "team": r.team, "opp": r.opp, "stat": r.stat, "side": r.side,
-                    "line": float(r.line), "odds": float(r.odds), "book": r.book,
-                    "value_score": float(r.value_score), "grade": r.grade,
-                    "sim_prob": float(r.sim_prob) if pd.notna(r.sim_prob) else np.nan,
-                    "note": f"scored {r.scored_at}"})
-    added, _ = favs.add_picks(new, card_path)
+    for day, g in top_picks(todo, n).groupby("game_date", sort=True):
+        room = n - have.get(str(day), 0)
+        for r in g.itertuples():
+            if room <= 0:
+                break
+            if favs.pick_key(r.game_date, r.player, r.stat, r.side, r.line) in locked:
+                continue
+            room -= 1
+            new.append({"game_date": r.game_date, "player": r.player,
+                        "player_id": None if pd.isna(r.player_id) else int(r.player_id),
+                        "team": r.team, "opp": r.opp, "stat": r.stat, "side": r.side,
+                        "line": float(r.line), "odds": float(r.odds), "book": r.book,
+                        "value_score": float(r.value_score), "grade": r.grade,
+                        "sim_prob": float(r.sim_prob) if pd.notna(r.sim_prob) else np.nan,
+                        "note": f"scored {r.scored_at}"})
+    added, _ = favs.add_picks(new, card_path) if new else (0, 0)
     return added
 
 
@@ -125,6 +134,17 @@ def update(logs: pd.DataFrame, today: dt.date) -> tuple[int, int]:
 
 def load_card() -> pd.DataFrame:
     return favs.load_picks(CARD_PATH)
+
+
+def with_rank(card: pd.DataFrame) -> pd.DataFrame:
+    """Add each pick's rank within its day (1 = highest Value Score)."""
+    c = card.copy()
+    if len(c):
+        c["rank"] = (c.groupby(c["game_date"].astype(str))["value_score"]
+                     .rank(ascending=False, method="first").astype(int))
+    else:
+        c["rank"] = pd.Series(dtype=int)
+    return c
 
 
 def daily_cards(card: pd.DataFrame) -> pd.DataFrame:

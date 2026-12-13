@@ -13,6 +13,8 @@ Usage:
   python scripts/run_slate.py                        # PTS, REB, AST, 3PM for every game
   python scripts/run_slate.py --markets PTS,PRA --games "LAL@GSW,DEN@PHX" --sims 5000
   python scripts/run_slate.py --cached-only          # only lines already saved; spends nothing
+  python scripts/run_slate.py --markets PTS,REB --no-game-lines --max-credits 20 --reserve 75
+                                                     # scheduled runs: skip the night if it costs too much
 """
 from __future__ import annotations
 
@@ -67,14 +69,14 @@ def today_et() -> dt.date:
 
 # --------------------------------------------------------------------------- odds
 
-def fetch_lines(key, slate, names, game_date, markets, books, cached_only):
+def fetch_lines(key, slate, names, game_date, markets, books, cached_only, game_lines_on=True):
     """Game-line summaries and prop frames by game, plus credits used."""
     used, game_lines, props, notes = 0, {}, {}, []
     if not key:
         notes.append("No Odds API key, so no sportsbook lines.")
         return game_lines, props, used, notes
     try:
-        if cached_only:
+        if cached_only or not game_lines_on:
             raise oddsapi.OddsError("cached-only")
         gl, q = oddsapi.fetch_game_lines(key, books)
         used += 0 if q.get("cached") else int(q.get("last") or 0)
@@ -325,6 +327,12 @@ def main():
     ap.add_argument("--dry-run", action="store_true", help="Show slate, injuries and credit cost; fetch no lines")
     ap.add_argument("--cached-only", action="store_true", help="Use only lines already saved; spend no credits")
     ap.add_argument("--no-injuries", action="store_true")
+    ap.add_argument("--no-game-lines", action="store_true",
+                    help="Skip spreads/totals/moneylines (saves 3 credits; props only)")
+    ap.add_argument("--max-credits", type=int,
+                    help="Stop without spending anything if tonight would cost more than this")
+    ap.add_argument("--reserve", type=int, default=0,
+                    help="Stop without spending anything if fewer than this many credits would be left")
     args = ap.parse_args()
 
     game_date = dt.date.fromisoformat(args.date) if args.date else today_et()
@@ -361,11 +369,27 @@ def main():
             warnings_.append(inj_err)
 
     key = oddsapi.api_key()
-    cost = 3 + len(markets) * len(slate)
+    cost = (0 if args.no_game_lines else 3) + len(markets) * len(slate)
     left = (oddsapi.latest_quota() or {}).get("remaining")
     log(f"{len(slate)} games on {game_date} ({source}): " + ", ".join(f"{g['away']}@{g['home']}" for g in slate))
-    log(f"Credit cost: up to {cost} (3 for game lines + {len(markets)} prop types x {len(slate)} games); "
-        f"credits left: {left if left is not None else 'unknown'}")
+    log(f"Credit cost: up to {cost} ({0 if args.no_game_lines else 3} for game lines + {len(markets)} "
+        f"prop types x {len(slate)} games); credits left: {left if left is not None else 'unknown'}")
+    if not args.dry_run and not args.cached_only:
+        if key and (args.max_credits is not None or args.reserve):  # fresh count, not a stale one
+            try:
+                oddsapi.list_events(key)   # free; records the remaining-credits header
+            except oddsapi.OddsError:
+                pass
+            left = (oddsapi.latest_quota() or {}).get("remaining")
+        why = None
+        if args.max_credits is not None and cost > args.max_credits:
+            why = f"tonight costs up to {cost} credits, over the {args.max_credits} limit"
+        elif args.reserve and left is not None and int(left) - cost < args.reserve:
+            why = f"only {left} credits left; spending {cost} would go under the {args.reserve} reserve"
+        if why:
+            print(json.dumps({"date": str(game_date), "skipped": why, "credit_cost": cost,
+                              "credits_left": left}))
+            sys.exit(f"Skipped: {why}.")
     if args.dry_run:
         for g in slate:
             for t in (g["away"], g["home"]):
@@ -387,7 +411,7 @@ def main():
 
     log("Fetching sportsbook lines...")
     game_lines, props, used, notes = fetch_lines(key, slate, names, game_date, markets, books,
-                                                 args.cached_only)
+                                                 args.cached_only, not args.no_game_lines)
     warnings_ += notes
     weights = Weights()
     games, rows = [], []
