@@ -29,7 +29,7 @@ import sys
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 TASK_NAME = "NBA sim daily top 10"
-DEFAULT_MARKETS = "PTS,REB"
+DEFAULT_MARKETS = "PTS"
 
 
 def data_dir() -> str:
@@ -56,7 +56,7 @@ def install(args) -> None:
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--markets", default=DEFAULT_MARKETS, help="Prop types to pull for tonight")
-    ap.add_argument("--max-credits", type=int, default=20, help="Skip tonight if it costs more")
+    ap.add_argument("--max-credits", type=int, default=15, help="Skip tonight if it costs more")
     ap.add_argument("--reserve", type=int, default=75, help="Never go below this many credits")
     ap.add_argument("--sims", type=int, default=3000)
     ap.add_argument("--grade-only", action="store_true", help="Don't pull lines (free)")

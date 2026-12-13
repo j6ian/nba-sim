@@ -71,8 +71,8 @@ event list instead.
    `data/top10_tracker.md`: hit rate and units all time, last 7 and 30 days, top 3 vs picks 4-10,
    last night's card pick by pick, and splits by stat, side and grade.
 2. Scores tonight's slate (`run_slate.py`) so tonight's top 10 are saved for tomorrow. This costs
-   Odds API credits, so it pulls only `--markets` (default PTS,REB), skips game lines, and skips
-   the night without spending anything if it would cost more than `--max-credits` (default 20)
+   Odds API credits, so it pulls only `--markets` (default PTS, about 8 credits on a normal night), skips game lines, and skips
+   the night without spending anything if it would cost more than `--max-credits` (default 15)
    or leave fewer than `--reserve` credits (default 75).
 
 ```

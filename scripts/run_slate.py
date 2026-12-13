@@ -13,7 +13,7 @@ Usage:
   python scripts/run_slate.py                        # PTS, REB, AST, 3PM for every game
   python scripts/run_slate.py --markets PTS,PRA --games "LAL@GSW,DEN@PHX" --sims 5000
   python scripts/run_slate.py --cached-only          # only lines already saved; spends nothing
-  python scripts/run_slate.py --markets PTS,REB --no-game-lines --max-credits 20 --reserve 75
+  python scripts/run_slate.py --markets PTS --no-game-lines --max-credits 15 --reserve 75
                                                      # scheduled runs: skip the night if it costs too much
 """
 from __future__ import annotations
